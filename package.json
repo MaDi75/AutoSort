@@ -1,0 +1,13 @@
+{
+  "name": "autosort",
+  "private": true,
+  "version": "1.0.0",
+  "author": "MaDi75",
+  "scripts": {
+    "dev": "tauri dev",
+    "build": "tauri build"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  }
+}

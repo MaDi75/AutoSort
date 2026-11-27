@@ -1,0 +1,10 @@
+# AutoSort — by MaDi75
+node_modules/
+target/
+src-tauri/gen/
+*.log
+*.exe
+.env*
+.vscode/
+.idea/
+src-tauri/.cargo/
