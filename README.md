@@ -11,6 +11,8 @@
 ![Tauri](https://img.shields.io/badge/Tauri-2-24C8DB?style=flat-square)
 ![Rust](https://img.shields.io/badge/Rust-stable-CE422B?style=flat-square)
 
+[**Скачать для Windows**](https://github.com/MaDi75/AutoSort/releases/latest)
+
 <img src="docs/demo.webp" width="860" alt="Демонстрация">
 
 <sub><a href="docs/demo.mp4">Видео в полном качестве</a></sub>
@@ -27,6 +29,7 @@
 | **Статистика** | Объём по категориям, место на диске, активность за 30 дней |
 | **Дубликаты** | Поиск по содержимому, удаление в Корзину |
 | **Трей** | Пауза, ручной запуск, автозапуск вместе с Windows |
+| **Обновления** | Новые версии ставятся из программы в один клик, пакет проверяется подписью |
 
 ## Скриншоты
 
@@ -42,6 +45,12 @@
     <td>Настройки</td>
   </tr>
 </table>
+
+## Установка
+
+Скачайте `AutoSort_x.y.z_x64-setup.exe` со страницы [Releases](https://github.com/MaDi75/AutoSort/releases/latest) и запустите. Права администратора не нужны.
+
+Windows может показать предупреждение SmartScreen: установщик не подписан сертификатом. Нажмите «Подробнее» → «Выполнить в любом случае».
 
 ## Сборка
 

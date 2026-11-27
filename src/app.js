@@ -25,6 +25,8 @@ const S = {
   info: null,
   suggestions: [],
   tester: { name: '', verdict: null },
+  // idle | checking | none | available | installing | error
+  upd: { state: 'idle', version: '', notes: '', got: 0, total: 0, error: '' },
 };
 
 const PAGES = [
@@ -266,6 +268,7 @@ const VIEWS = {
       : `<div class="card empty">${I('')}Пока ничего не перемещено.<br><span class="small">Скачайте файл — он окажется в нужной папке через пару секунд.</span></div>`;
     return `
       <h1>Главная</h1>
+      ${updateBar()}
       ${err}
       <section class="card hero ${state}">
         <div class="hero-icon">${I(glyph)}</div>
@@ -601,6 +604,13 @@ const VIEWS = {
           <div class="ctrl"><button class="btn" data-action="open-data">Открыть</button></div></div>
       </div>
 
+      <h2>Обновления</h2>
+      <div class="stack">
+        ${updateCard()}
+        <div class="card setting">${I('')}<div class="body"><div class="title">Проверять автоматически</div><div class="desc">При запуске и раз в 6 часов. Устанавливается только после вашего подтверждения</div></div>
+          <div class="ctrl">${sw('check-upd', S.cfg.check_updates, S.cfg.check_updates ? 'Вкл.' : 'Выкл.')}</div></div>
+      </div>
+
       <h2>О программе</h2>
       <section class="card about">
         <img src="icon.png" alt="">
@@ -682,6 +692,65 @@ async function pickFolder(title) {
 }
 
 // ---------- Действия ----------
+// ---------- Обновления ----------
+function updateCard() {
+  const u = S.upd;
+  const ver = esc(S.info?.version || '');
+  let icon = '', title = `Версия ${ver}`, desc = 'Новые версии приходят с GitHub', ctrl = '<button class="btn" data-action="upd-check">Проверить</button>', extra = '';
+  if (u.state === 'checking') { desc = 'Проверяю…'; ctrl = '<button class="btn" disabled>Проверить</button>'; }
+  if (u.state === 'none') { icon = ''; desc = 'Установлена последняя версия'; }
+  if (u.state === 'error') { icon = ''; desc = esc(u.error); }
+  if (u.state === 'available') {
+    title = `Доступна версия ${esc(u.version)}`;
+    desc = `Сейчас установлена ${ver}`;
+    ctrl = '<button class="btn accent" data-action="upd-install">Обновить</button>';
+    if (u.notes) extra = `<div class="upd-notes small">${esc(u.notes)}</div>`;
+  }
+  if (u.state === 'installing') {
+    const pct = u.total ? Math.round((u.got / u.total) * 100) : 0;
+    title = `Обновление до ${esc(u.version)}`;
+    desc = u.total && u.got >= u.total ? 'Устанавливаю, программа перезапустится' : `Скачиваю… ${u.total ? pct + '%' : ''}`;
+    ctrl = '';
+    extra = `<div class="progress ${u.total ? '' : 'indet'}"><div style="width:${pct}%"></div></div>`;
+  }
+  return `<div class="card setting" style="align-items:flex-start">${I(icon)}<div class="body"><div class="title">${title}</div><div class="desc">${desc}</div>${extra}</div><div class="ctrl">${ctrl}</div></div>`;
+}
+
+function updateBar() {
+  const u = S.upd;
+  if (u.state !== 'available' && u.state !== 'installing') return '';
+  const txt = u.state === 'installing' ? `Устанавливаю версию ${esc(u.version)}…` : `Вышла версия ${esc(u.version)}`;
+  const btn = u.state === 'available' ? '<button class="btn accent sm" data-action="upd-install">Обновить</button><button class="btn subtle sm" data-action="upd-open">Подробнее</button>' : '';
+  return `<div class="infobar accent">${I('')}<div class="body"><b>Обновление</b>${txt}</div>${btn}</div>`;
+}
+
+function rerenderUpdate() { if (S.page === 'settings' || S.page === 'home') render(); }
+
+async function checkUpdate(manual) {
+  if (S.upd.state === 'installing') return;
+  S.upd = { ...S.upd, state: 'checking', error: '' };
+  if (manual) rerenderUpdate();
+  try {
+    const info = await invoke('check_update');
+    S.upd = info ? { ...S.upd, state: 'available', version: info.version, notes: info.notes } : { ...S.upd, state: 'none' };
+  } catch (e) {
+    S.upd = { ...S.upd, state: manual ? 'error' : 'idle', error: String(e) };
+  }
+  rerenderUpdate();
+}
+
+async function installUpdate() {
+  S.upd = { ...S.upd, state: 'installing', got: 0, total: 0 };
+  rerenderUpdate();
+  try {
+    await invoke('install_update');
+  } catch (e) {
+    S.upd = { ...S.upd, state: 'error', error: String(e) };
+    toast(String(e), 'error');
+    rerenderUpdate();
+  }
+}
+
 const ACTIONS = {
   async 'pause-menu'(el) {
     const p = (m) => () => call('pause', { minutes: m });
@@ -707,6 +776,9 @@ const ACTIONS = {
   reveal: (el) => invoke('reveal', { path: el.dataset.path }),
   open: (el) => invoke('open_path', { path: el.dataset.path }),
   'open-data': () => invoke('open_data_dir'),
+  'upd-check': () => checkUpdate(true),
+  'upd-install': () => installUpdate(),
+  'upd-open': () => go('settings'),
 
   async save() {
     try {
@@ -885,6 +957,10 @@ document.addEventListener('change', async (e) => {
       try { S.autostart = await call('set_autostart', { on: el.checked }); } catch (_) {}
       render();
       return;
+    case 'check-upd':
+      await saveQuick({ check_updates: el.checked });
+      render();
+      return;
     case 'start-min':
       await saveQuick({ start_minimized: el.checked });
       return;
@@ -949,6 +1025,26 @@ listen('moved', (ev) => {
   if (S.page === 'home') render();
   if (S.page === 'history' && !S.hist.query && (!S.hist.folder || S.hist.folder === e.folder)) loadHistory();
 });
+listen('update', (ev) => {
+  if (S.upd.state === 'installing') return;
+  S.upd = { ...S.upd, state: 'available', version: ev.payload.version, notes: ev.payload.notes };
+  rerenderUpdate();
+});
+listen('update-progress', (ev) => {
+  const [got, total] = ev.payload;
+  S.upd = { ...S.upd, state: 'installing', got, total: total || 0 };
+  if (S.page === 'settings') render();
+});
+listen('update-installing', () => { S.upd = { ...S.upd, state: 'installing', got: 0, total: 0 }; rerenderUpdate(); });
+listen('update-checking', () => { S.upd = { ...S.upd, state: 'checking' }; rerenderUpdate(); });
+listen('update-checked', (ev) => {
+  const r = ev.payload;
+  if (r && 'Err' in r) S.upd = { ...S.upd, state: 'error', error: r.Err };
+  else if (r && r.Ok === false) S.upd = { ...S.upd, state: 'none' };
+  rerenderUpdate();
+});
+listen('update-error', (ev) => { S.upd = { ...S.upd, state: 'error', error: String(ev.payload) }; toast(String(ev.payload), 'error'); rerenderUpdate(); });
+listen('open-page', (ev) => go(ev.payload));
 listen('dupes-progress', (ev) => {
   S.dupes.progress = ev.payload;
   if (S.page === 'dupes' && S.dupes.running) render();

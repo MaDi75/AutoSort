@@ -313,6 +313,13 @@ fn process(app: &AppHandle, sh: &Shared, path: &Path, meta: &fs::Metadata) -> Ou
         Ok(()) => {
             let entry = sh.history.lock().unwrap().add(&name, path, &dest, &d.folder, meta.len());
             util::log(&format!("{name}  ->  {}", d.folder));
+            // Раз перемещение прошло, прошлая ошибка перемещения уже неактуальна.
+            {
+                let mut err = sh.last_error.lock().unwrap();
+                if err.as_deref().is_some_and(|e| !e.starts_with("Не могу следить")) {
+                    *err = None;
+                }
+            }
             let _ = app.emit("moved", entry);
             Outcome::Done(true)
         }

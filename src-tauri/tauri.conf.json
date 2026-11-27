@@ -18,7 +18,11 @@
         "minHeight": 560,
         "visible": false,
         "transparent": true,
-        "windowEffects": { "effects": ["mica"] }
+        "windowEffects": {
+          "effects": [
+            "mica"
+          ]
+        }
       }
     ],
     "security": {
@@ -27,18 +31,39 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis"],
+    "targets": [
+      "nsis"
+    ],
     "publisher": "MaDi75",
     "copyright": "© 2026 MaDi75",
     "shortDescription": "Автоматическая сортировка загрузок",
     "longDescription": "AutoSort — раскладывает скачанные файлы по папкам, ведёт историю с отменой, ищет дубликаты и показывает, чем занят диск. © 2026 MaDi75.",
     "licenseFile": "../LICENSE",
-    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.ico"],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.ico"
+    ],
     "windows": {
       "nsis": {
         "installMode": "currentUser",
         "installerIcon": "icons/icon.ico",
-        "languages": ["Russian"]
+        "languages": [
+          "Russian"
+        ]
+      }
+    },
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDc3OEJDRTY0M0VDMzc1RjMKUldUemRjTStaTTZMZDN5QmxybFV2Z3JHQjEvVDk5UXVDMFNsYUdOajA4N1RxdXhVTEVQTGtKUEYK",
+      "endpoints": [
+        "https://github.com/MaDi75/AutoSort/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
       }
     }
   }

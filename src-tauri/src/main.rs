@@ -13,6 +13,7 @@ mod history;
 mod rules;
 mod stats;
 mod tray;
+mod update;
 mod util;
 
 use serde::Serialize;
@@ -270,6 +271,16 @@ fn set_autostart(on: bool) -> Result<bool, String> {
 }
 
 #[tauri::command]
+async fn check_update(app: AppHandle) -> Result<Option<update::Info>, String> {
+    update::check(&app).await
+}
+
+#[tauri::command]
+async fn install_update(app: AppHandle) -> Result<(), String> {
+    update::install(&app).await
+}
+
+#[tauri::command]
 fn app_info() -> serde_json::Value {
     serde_json::json!({
         "version": env!("CARGO_PKG_VERSION"),
@@ -340,10 +351,13 @@ fn main() {
             }
         }))
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(shared.clone())
+        .manage(update::Pending::default())
         .setup(move |app| {
             create_tray_with_retry(app.handle());
             engine::start(app.handle().clone(), shared.clone(), rx);
+            update::start_background(app.handle().clone(), shared.clone());
             if start_minimized {
                 if let Some(w) = app.get_webview_window("main") {
                     let _ = w.hide();
@@ -390,6 +404,8 @@ fn main() {
             get_autostart,
             set_autostart,
             app_info,
+            check_update,
+            install_update,
         ])
         .run(tauri::generate_context!())
         .expect("AutoSort failed to start");

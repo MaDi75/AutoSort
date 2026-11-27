@@ -356,6 +356,10 @@ select.input option { background: var(--flyout); color: var(--text); }
 .infobar .body { flex: 1; }
 .infobar b { font-weight: 600; margin-right: 6px; }
 .infobar.caution { background: var(--caution-bg); } .infobar.caution > .i { color: var(--caution); }
+.infobar.accent { align-items: center; background: color-mix(in srgb, var(--accent) 12%, transparent); border-color: color-mix(in srgb, var(--accent) 35%, transparent); }
+.infobar.accent > .i { color: var(--accent); margin-top: 0; }
+.infobar .btn + .btn { margin-left: 4px; }
+.upd-notes { margin-top: 8px; white-space: pre-line; color: var(--text-2, inherit); opacity: .85; }
 .infobar.danger { background: var(--danger-bg); } .infobar.danger > .i { color: var(--danger); }
 .infobar.info { background: var(--card); } .infobar.info > .i { color: var(--accent); }
 .infobar.success { background: var(--success-bg); } .infobar.success > .i { color: var(--success); }

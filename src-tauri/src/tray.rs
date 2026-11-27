@@ -7,13 +7,15 @@ use std::sync::{Arc, Mutex};
 use tauri::image::Image;
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager, Wry};
+use std::sync::atomic::{AtomicBool, Ordering};
+use tauri::{AppHandle, Emitter, Manager, Wry};
 
 use crate::engine::{self, Msg, Shared, Status};
 
 pub struct TrayItems {
     pub enabled: CheckMenuItem<Wry>,
     pub resume: MenuItem<Wry>,
+    pub update: MenuItem<Wry>,
 }
 
 static ICON_ON: &[u8] = include_bytes!("../icons/tray.png");
@@ -28,6 +30,7 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
     let resume = MenuItem::with_id(app, "resume", "Снять паузу", false, None::<&str>)?;
     let pause = Submenu::with_items(app, "Пауза", true, &[&p15, &p60, &p180, &PredefinedMenuItem::separator(app)?, &resume])?;
     let sort = MenuItem::with_id(app, "sort", "Разобрать сейчас", true, None::<&str>)?;
+    let update = MenuItem::with_id(app, "update", "Проверить обновления", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Выход", true, None::<&str>)?;
     let menu = Menu::with_items(
         app,
@@ -38,10 +41,11 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
             &pause,
             &sort,
             &PredefinedMenuItem::separator(app)?,
+            &update,
             &quit,
         ],
     )?;
-    let (enabled_c, resume_c) = (enabled.clone(), resume.clone());
+    let (enabled_c, resume_c, update_c) = (enabled.clone(), resume.clone(), update.clone());
 
     TrayIconBuilder::with_id("main")
         .icon(Image::from_bytes(ICON_ON)?)
@@ -61,6 +65,29 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
                 "pause180" => crate::pause_inner(app, &sh, 180),
                 "resume" => crate::pause_inner(app, &sh, 0),
                 "sort" => sh.send(Msg::SweepNow),
+                "update" => {
+                    // Обновление уже найдено — ставим; иначе открываем настройки и проверяем.
+                    let ready = UPDATE_READY.load(Ordering::SeqCst);
+                    let h = app.clone();
+                    if ready {
+                        crate::show_main(app);
+                        let _ = app.emit("update-installing", ());
+                        tauri::async_runtime::spawn(async move {
+                            if let Err(e) = crate::update::install(&h).await {
+                                crate::util::log(&e);
+                                let _ = h.emit("update-error", e);
+                            }
+                        });
+                    } else {
+                        crate::show_main(app);
+                        let _ = app.emit("open-page", "settings");
+                        let _ = app.emit("update-checking", ());
+                        tauri::async_runtime::spawn(async move {
+                            let r = crate::update::check(&h).await;
+                            let _ = h.emit("update-checked", r.map(|i| i.is_some()).map_err(|e| e));
+                        });
+                    }
+                }
                 "quit" => app.exit(0),
                 _ => {}
             }
@@ -72,10 +99,26 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
         })
         .build(app)?;
     // Регистрируем пункты только после успешного создания иконки — иначе повтор не сможет их заменить.
-    app.manage(Mutex::new(TrayItems { enabled: enabled_c, resume: resume_c }));
+    app.manage(Mutex::new(TrayItems { enabled: enabled_c, resume: resume_c, update: update_c }));
     let sh = app.state::<Arc<Shared>>().inner().clone();
     engine::broadcast(app, &sh);
     Ok(())
+}
+
+/// Найдено ли обновление (для пункта меню в трее).
+pub static UPDATE_READY: AtomicBool = AtomicBool::new(false);
+
+pub fn set_update(app: &AppHandle, version: Option<&str>) {
+    UPDATE_READY.store(version.is_some(), Ordering::SeqCst);
+    if let Some(items) = app.try_state::<Mutex<TrayItems>>() {
+        if let Ok(i) = items.lock() {
+            let text = match version {
+                Some(v) => format!("Обновить до {v}"),
+                None => "Проверить обновления".to_string(),
+            };
+            let _ = i.update.set_text(text);
+        }
+    }
 }
 
 pub fn refresh(app: &AppHandle, st: &Status) {

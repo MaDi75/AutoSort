@@ -85,6 +85,8 @@ pub struct Config {
     /// Интервал полной проверки папок.
     pub sweep_secs: u64,
     pub start_minimized: bool,
+    /// Проверять обновления на GitHub.
+    pub check_updates: bool,
     /// system | light | dark
     pub theme: String,
 }
@@ -149,6 +151,7 @@ impl Default for Config {
             settle_secs: 3,
             sweep_secs: 60,
             start_minimized: false,
+            check_updates: true,
             theme: "system".into(),
         }
     }
