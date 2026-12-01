@@ -10,6 +10,7 @@ mod config;
 mod dupes;
 mod engine;
 mod history;
+mod hub;
 mod rules;
 mod stats;
 mod tray;
@@ -329,9 +330,13 @@ fn main() {
     // В трей: флаг --minimized (автозапуск), настройка «Запускать свёрнутым» или
     // запуск в первые минуты после включения ПК при включённом автозапуске
     // (Windows иногда сама перезапускает программы после входа — уже без флага).
-    let start_minimized = cfg.start_minimized
-        || has_minimized_flag(&args)
-        || (uptime_secs() < 180 && autostart::is_enabled());
+    // Из TrayHub (--hub=open) окно нужно показать, даже сразу после включения ПК.
+    let hub_action = hub::action(&args);
+    let start_minimized = match hub_action.as_deref() {
+        Some("open") => false,
+        Some(_) => true,
+        None => cfg.start_minimized || has_minimized_flag(&args) || (uptime_secs() < 180 && autostart::is_enabled()),
+    };
     KEEP_HIDDEN.store(start_minimized, Ordering::SeqCst);
     let (tx, rx) = std::sync::mpsc::channel();
     let shared = Arc::new(Shared {
@@ -345,8 +350,10 @@ fn main() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
-            // Повторный запуск из автозагрузки не должен вытаскивать окно на рабочий стол.
-            if !has_minimized_flag(&args) {
+            if let Some(a) = hub::action(&args) {
+                tray::handle(app, &a);
+            } else if !has_minimized_flag(&args) {
+                // Повторный запуск из автозагрузки не должен вытаскивать окно на рабочий стол.
                 show_main(app);
             }
         }))
@@ -355,8 +362,12 @@ fn main() {
         .manage(shared.clone())
         .manage(update::Pending::default())
         .setup(move |app| {
+            hub::watch(app.handle(), tray::apply_hub);
             create_tray_with_retry(app.handle());
             engine::start(app.handle().clone(), shared.clone(), rx);
+            if let Some(a) = hub_action.filter(|a| a != "open") {
+                tray::handle(app.handle(), &a);
+            }
             update::start_background(app.handle().clone(), shared.clone());
             if start_minimized {
                 if let Some(w) = app.get_webview_window("main") {
